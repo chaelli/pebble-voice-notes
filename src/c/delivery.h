@@ -32,5 +32,9 @@ const char *delivery_failure(void);
 // A NoteEmpty or NoteRejected note, once the run is over, or NULL.
 const Note *delivery_stuck(void);
 void delivery_delete_stuck(void);
+// True when this launch has delivered notes, none is left and nothing has failed.
+// It stays true through later runs and lost connections, which have nothing to
+// do then.
+bool delivery_all_delivered(void);
 // True when nothing is left to send or delete.
 bool delivery_settled(void);

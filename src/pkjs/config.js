@@ -14,7 +14,7 @@ function page(settings) {
   }
   return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>Voice notes</title><style>' +
+    '<title>Surenote</title><style>' +
     'body{font:16px/1.4 sans-serif;margin:0 auto;padding:16px;max-width:40em}' +
     'h1{font-size:20px;margin:0 0 16px}' +
     'label{display:block;margin:0 0 12px}' +
@@ -28,7 +28,7 @@ function page(settings) {
     '</style></head><body>' +
     // The page checks the address itself: a WebView may not show the browser's
     // own messages.
-    '<h1>Voice notes settings</h1><form id="form" novalidate>' +
+    '<h1>Surenote settings</h1><form id="form" novalidate>' +
     field('sonioxKey', 'Soniox API key', 'password', '', settings.sonioxKey) +
     field('webhookUrl', 'Webhook URL', 'url', '', settings.webhookUrl) +
     '<p class="hint">A login goes in the address: https://user:password@host/path</p>' +

@@ -20,8 +20,8 @@
 #define HORIZONTAL_INSET 20
 // How long an automatically opened app waits for the phone to be ready.
 #define READY_TIMEOUT_SECONDS 30
-// How long it stays open once there is nothing left to do. The phone uses this
-// to delete from Soniox what it no longer needs.
+// How long the app stays open once its work is done. The phone uses this to
+// delete from Soniox what it no longer needs.
 #define LINGER_SECONDS 5
 
 static Window *s_window;
@@ -39,7 +39,7 @@ static bool s_leaving;
 // The app opened by itself to sync and no button has been pressed. It closes
 // when it is done.
 static bool s_unattended;
-static AppTimer *s_unattended_timer;
+static AppTimer *s_tick_timer;
 static int s_seconds_open;
 static int s_seconds_settled;
 
@@ -140,7 +140,7 @@ static void prv_show_delivery(void) {
   } else {
     snprintf(s_figure, sizeof(s_figure), "%d", notes_count());
     snprintf(s_detail, sizeof(s_detail), "waiting\n%s", status[0] ? status : "Select to record");
-    prv_show("Voice notes");
+    prv_show("Surenote");
   }
 }
 
@@ -284,19 +284,41 @@ static void prv_close(void) {
   window_stack_pop_all(true);
 }
 
-static void prv_unattended_tick(void *context) {
-  s_unattended_timer = NULL;
+// Whether an app that the user is using has nothing left to do for them. One
+// that they opened only to look, or to deal with a problem, never gets there.
+static bool prv_work_done(void) {
+  if (s_recording || s_problem_shown || !delivery_settled()) return false;
+  if (delivery_all_delivered()) return true;
+  // Without a phone, a saved recording is left to background delivery. Stuck
+  // notes alone are not: only the user can do something about those.
+  return s_saved_seconds >= 0 && delivery_phase() == DeliveryNoPhone && notes_waiting();
+}
+
+static void prv_tick(void *context) {
+  s_tick_timer = NULL;
   s_seconds_open++;
   const DeliveryPhase phase = s_storage_broken ? DeliveryDone : delivery_phase();
-  // Idle means that the phone has not said it is ready yet.
-  const bool over = phase == DeliveryDone || phase == DeliveryNoPhone;
-  s_seconds_settled = over && delivery_settled() ? s_seconds_settled + 1 : 0;
+  // An unattended app is also done when it cannot deliver. Idle means that the
+  // phone has not said it is ready yet.
+  const bool done = s_unattended ? (phase == DeliveryDone || phase == DeliveryNoPhone) &&
+                                       delivery_settled()
+                                 : prv_work_done();
+  s_seconds_settled = done ? s_seconds_settled + 1 : 0;
   if (s_seconds_settled >= LINGER_SECONDS ||
-      (phase == DeliveryIdle && s_seconds_open >= READY_TIMEOUT_SECONDS)) {
+      (s_unattended && phase == DeliveryIdle && s_seconds_open >= READY_TIMEOUT_SECONDS)) {
     prv_close();
     return;
   }
-  s_unattended_timer = app_timer_register(1000, prv_unattended_tick, NULL);
+  s_tick_timer = app_timer_register(1000, prv_tick, NULL);
+}
+
+static void prv_delivery_changed(void) {
+  // Whatever changed, the user gets the whole time to see it.
+  if (!s_unattended) {
+    s_seconds_settled = 0;
+    app_timer_reschedule(s_tick_timer, 1000);
+  }
+  prv_show_delivery();
 }
 
 // A button pressed while the app syncs by itself records at once: it may well be
@@ -305,7 +327,6 @@ static void prv_unattended_tick(void *context) {
 static bool prv_take_over(void) {
   if (!s_unattended) return false;
   s_unattended = false;
-  app_timer_cancel(s_unattended_timer);
   delivery_set_automatic(false);
   prv_start();
   return true;
@@ -390,7 +411,13 @@ static void prv_window_load(Window *window) {
   layer_add_child(root, s_layer);
 }
 
-static void prv_window_unload(Window *window) { layer_destroy(s_layer); }
+static void prv_window_unload(Window *window) {
+  // Once the last window is popped, PebbleOS still runs callbacks that are
+  // already queued, and none of them may touch the destroyed layer.
+  delivery_stop();
+  if (s_tick_timer) app_timer_cancel(s_tick_timer);
+  layer_destroy(s_layer);
+}
 
 int main(void) {
   s_window = window_create();
@@ -399,7 +426,7 @@ int main(void) {
       s_window, (WindowHandlers){.load = prv_window_load, .unload = prv_window_unload});
   window_stack_push(s_window, true);
   s_unattended = sync_launched_automatically();
-  if (s_unattended) s_unattended_timer = app_timer_register(1000, prv_unattended_tick, NULL);
+  s_tick_timer = app_timer_register(1000, prv_tick, NULL);
 
   const status_t status = notes_load();
   if (status < 0) {
@@ -410,7 +437,7 @@ int main(void) {
     prv_show_storage_error(status, "Not recording");
   } else {
     delivery_set_automatic(s_unattended);
-    delivery_open(prv_show_delivery);
+    delivery_open(prv_delivery_changed);
     if (launch_reason() == APP_LAUNCH_QUICK_LAUNCH) {
       prv_start();
     } else {

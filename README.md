@@ -1,9 +1,9 @@
-# Voice notes
+# Surenote
 
-Records voice notes on a Pebble Round 2 (gabbro). The phone transcribes them
-with Soniox and posts the text to a webhook. Build with `pebble build`; the
-result is a `.pbw` file in `build/`. Set the Soniox key and the webhook in the
-app's settings on the phone.
+Records voice notes on a Pebble Time 2 (emery) or Pebble Round 2 (gabbro). The
+phone transcribes them with Soniox and posts the text to a webhook. Build with
+`pebble build`; the result is a `.pbw` file in `build/`. Set the Soniox key and
+the webhook in the app's settings on the phone.
 
 When a Symphony ticket enters QA, `.symphony/serve` builds the app and installs
 it on the watch through the CloudPebble relay. For this, turn on *Dev Connection*
@@ -48,10 +48,18 @@ headers, so a server may refuse its `Origin` or never get the login.
 Host tests of the PebbleKit JS, and of the note storage against the firmware's
 settings file code: `PEBBLEOS=/path/to/PebbleOS tests/run_tests.sh`.
 
+The app closes by itself, back to the watchface, 5 seconds after every note has
+been delivered, or after it has saved a recording with no phone connected. It
+stays open while recording, when a delivery or a recording fails, on a note that
+needs you, and when you only opened it to look. Select during those 5 seconds
+records again.
+
 When the app closes with notes waiting, it arranges to deliver them: a background
 worker reopens it when the phone reconnects, and wakeups retry after 10 minutes,
 1 hour and then every 4 hours. An app that opened this way closes when it is
-done. Pressing Select, Up or Down on it records.
+done, delivered or not. Pressing Select, Up or Down on it records.
+
+The icons are drawn by `store/icons.py`.
 
 ## License
 

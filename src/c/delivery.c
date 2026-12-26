@@ -48,6 +48,8 @@ static AppTimer *s_reply_timer;
 static AppTimer *s_delete_timer;
 // Deleting failed, and is not tried again until the next run.
 static bool s_delete_failed;
+// A note was delivered, and the user has not deleted one by hand since.
+static bool s_delivered;
 
 // The one message in the outbox. It outlives a stopped run, whose generation
 // its result then no longer matches.
@@ -328,6 +330,9 @@ static void prv_inbox_received(DictionaryIterator *message, void *context) {
       return;
     }
     if (!prv_delete(note->id)) return;
+    s_delivered = true;
+    // A failure, such as a reply that came too late, has no note left to be about.
+    if (!notes_count()) s_failure[0] = '\0';
     if (current) {
       prv_advance();
     } else {
@@ -461,6 +466,8 @@ void delivery_delete_stuck(void) {
   const Note *note = delivery_stuck();
   if (!note) return;
   if (!prv_delete(note->id)) return;
+  // The user is at the app, so an emptied queue must not close it.
+  s_delivered = false;
   // Without this, deleting the last note would read as having delivered it.
   if (!delivery_stuck()) s_phase = DeliveryIdle;
   s_changed();
@@ -468,5 +475,7 @@ void delivery_delete_stuck(void) {
 }
 
 bool delivery_settled(void) { return !s_delete_timer && !s_in_flight && !s_held_due; }
+
+bool delivery_all_delivered(void) { return s_delivered && !notes_count() && !s_failure[0]; }
 
 void delivery_set_automatic(bool automatic) { s_automatic = automatic; }
