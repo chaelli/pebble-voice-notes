@@ -1,0 +1,19 @@
+{
+  "name": "voice-notes",
+  "author": "Stavros Korokithakis",
+  "version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "pebble": {
+    "displayName": "Voice notes",
+    "uuid": "6a0fed36-a478-4998-97ae-1d123b95e7e9",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": ["gabbro"],
+    "capabilities": ["configurable"],
+    "usesPermissions": ["WatchMicrophone", "Internet", "LocalNetwork"],
+    "watchapp": { "watchface": false },
+    "messageKeys": ["CMD", "ID", "RECORDED", "SIZE", "CRC", "RATE", "RETRY", "OFFSET", "DATA", "IDS", "TEXT"],
+    "resources": { "media": [] }
+  }
+}

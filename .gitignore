@@ -1,0 +1,4 @@
+.tickets/
+build/
+node_modules/
+.lock-waf*

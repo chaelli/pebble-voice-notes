@@ -1,0 +1,18 @@
+#!/bin/sh
+# Puts the ticket's build on the owner's watch when the ticket enters QA. This uses the
+# CloudPebble relay instead of the phone's LAN connection, because the relay needs no
+# phone IP address and the LAN connection has no authentication.
+set -e
+cd "$(dirname "$0")/.."
+
+pebble build
+# The tool can wait forever for a phone whose Dev Connection is off. Fail instead, so that
+# Symphony reports it on the ticket.
+echo "Installing. This fails after five minutes if the watch's Dev Connection is off."
+timeout 5m pebble install --cloudpebble
+echo "Installed on the watch."
+
+# Symphony takes a ticket out of QA when this script exits after more than ten seconds,
+# even if it succeeded, and an install can take longer than that. Stay alive so that the
+# ticket stays in QA until the owner moves it.
+exec sleep infinity
