@@ -14,17 +14,28 @@ function page(settings) {
   }
   return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    // Every colour is set for both themes: the phone app's WebView can put its own
+    // dark background behind a page that leaves one out.
+    '<meta name="color-scheme" content="light dark">' +
     '<title>Surenote</title><style>' +
-    'body{font:16px/1.4 sans-serif;margin:0 auto;padding:16px;max-width:40em}' +
+    'body{background:#fff;color:#111;font:16px/1.4 sans-serif;margin:0 auto;padding:16px;max-width:40em}' +
     'h1{font-size:20px;margin:0 0 16px}' +
     'label{display:block;margin:0 0 12px}' +
     'input,textarea,button{box-sizing:border-box;display:block;width:100%;font:inherit;padding:10px;' +
-    'border:1px solid #888;border-radius:6px}' +
-    'button{margin:0 0 8px;background:#eee;color:#000}' +
+    'border:1px solid #767676;border-radius:6px;background:#fff;color:#111}' +
+    'button{margin:0 0 8px;background:#eee}' +
     'textarea{resize:vertical}' +
     '.hint,.error{margin:-8px 0 12px}' +
     '.hint{color:#555}' +
     '.error{color:#b00020}' +
+    '::placeholder{color:#666;opacity:1}' +
+    '@media (prefers-color-scheme:dark){' +
+    'body{background:#121212;color:#eee}' +
+    'input,textarea,button{border-color:#8a8a8a;background:#1e1e1e;color:#eee}' +
+    'button{background:#3a3a3a}' +
+    '.hint,::placeholder{color:#bbb}' +
+    '.error{color:#ff8a80}' +
+    '}' +
     '</style></head><body>' +
     // The page checks the address itself: a WebView may not show the browser's
     // own messages.

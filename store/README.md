@@ -30,6 +30,18 @@ This command is for the first release only. For an app that exists, the tool
 ignores the name, description, category, source and icons, and it adds the
 screenshots to the ones already there.
 
+## Publish an update
+
+Version 1.0.0 is in the store. For a later version, raise `version` in
+`package.json`, then run this. The update is public at once, and the listing and
+its screenshots stay as they are.
+
+```sh
+pebble publish --non-interactive --no-gif-all-platforms --release-notes "What changed."
+```
+
+To change the listing or the icons, use `pebble app-update`.
+
 ## Screenshots
 
 They come from the `gabbro` and `emery` emulators. The answers from Soniox and
