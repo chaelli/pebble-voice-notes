@@ -59,7 +59,8 @@ worker reopens it when the phone reconnects, and wakeups retry after 10 minutes,
 1 hour and then every 4 hours. An app that opened this way closes when it is
 done, delivered or not. Pressing Select, Up or Down on it records.
 
-The icons are drawn by `store/icons.py`.
+`store/icons.py` makes the icons. The store icons are scaled from
+`store/icon-source.png`, and the menu icon is drawn in the script.
 
 ## License
 
