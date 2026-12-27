@@ -1,5 +1,7 @@
 # Surenote
 
+[![Vibe-coded: 8 out of 10](https://skorokithakis.github.io/viberater/keys/8.svg)](https://skorokithakis.github.io/viberater/)
+
 Records voice notes on a Pebble Time 2 (emery) or Pebble Round 2 (gabbro). The
 phone transcribes them with Soniox and posts the text to a webhook. Build with
 `pebble build`; the result is a `.pbw` file in `build/`. Set the Soniox key and
