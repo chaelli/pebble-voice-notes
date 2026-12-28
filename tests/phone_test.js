@@ -1,4 +1,4 @@
-// Runs the PebbleKit JS against a fake watch, Soniox and webhook. It covers
+// Runs the PebbleKit JS against a fake watch, Soniox, OpenAI and webhook. It covers
 // what must survive the app closing at any moment: no second transcription, the
 // same delivery ID, and nothing left on Soniox.
 var assert = require('assert');
@@ -6,7 +6,7 @@ var path = require('path');
 
 var audio = require('../src/pkjs/audio');
 
-var SECRETS = ['SONIOXSECRET', 'PASSWORDSECRET', 'hooksecret.example'];
+var SECRETS = ['SONIOXSECRET', 'PASSWORDSECRET', 'hooksecret.example', 'OPENAISECRET'];
 var READY = 5, NEED = 6, DELIVERED = 7, EMPTY = 8, FAILED = 9, REJECTED = 10;
 
 var storage = {};
@@ -17,6 +17,7 @@ var opened;
 
 // The fake server.
 var soniox = { files: [], transcriptions: [], uploads: 0, text: 'Καλημέρα κόσμε, hello' };
+var openai = { requests: [], answer: [200, { text: 'Grüezi, hello', languages: [] }] };
 var posts = [];
 // 'ok', 'fail' (HTTP 500), 'lost' (accepted, no answer) or 'hang'.
 var hook = 'ok';
@@ -29,6 +30,10 @@ function answer(request) {
   if (request.url.indexOf(SECRETS[2]) !== -1) {
     posts.push(request);
     return { ok: [200, { ok: true }], fail: [500, {}], lost: null, hang: 'hang' }[hook];
+  }
+  if (request.url === 'https://api.openai.com/v1/audio/transcriptions') {
+    openai.requests.push(request);
+    return openai.answer;
   }
   var target = request.url.replace('https://api.soniox.com/v1/', '').split('?')[0].split('/');
   if (sonioxFault) {
@@ -79,7 +84,8 @@ global.XMLHttpRequest = function () {
       if (dead || instance !== listeners || response === 'hang') return;
       if (!response) return xhr.onerror();
       xhr.status = response[0];
-      xhr.responseText = response[1] ? JSON.stringify(response[1]) : '';
+      xhr.responseText = typeof response[1] === 'string' ? response[1] :
+        response[1] ? JSON.stringify(response[1]) : '';
       xhr.responseURL = answeredBy;
       xhr.onload();
     });
@@ -128,6 +134,9 @@ async function start() {
   assert.strictEqual(sent.pop().CMD, READY, 'READY given up');
 }
 
+// What the settings page last did with the key fields.
+var keyFields;
+
 // Submits the settings page with the given fields and button, and returns
 // whether it was saved.
 function submit(data, action) {
@@ -136,7 +145,7 @@ function submit(data, action) {
   var script = /<script>([\s\S]*)<\/script>/.exec(page)[1];
   var handlers = {};
   var fields = {};
-  ['sonioxKey', 'webhookUrl', 'webhookTemplate'].forEach(function (name) {
+  ['service', 'sonioxKey', 'openaiKey', 'languages', 'webhookUrl', 'webhookTemplate'].forEach(function (name) {
     fields[name] = { value: data[name] || '', focus: function () {} };
   });
   if (data.webhookTemplate === undefined) fields.webhookTemplate.value = shownTemplate();
@@ -144,14 +153,18 @@ function submit(data, action) {
     elements: fields,
     addEventListener: function (name, handler) { handlers[name] = handler; }
   };
-  var errors = { urlError: { hidden: true }, templateError: { hidden: true } };
+  var errors = { languagesError: { hidden: true }, urlError: { hidden: true },
+    templateError: { hidden: true } };
+  keyFields = { 'key-soniox': {}, 'key-openai': {} };
   var location = { search: '', href: '' };
   new Function('document', 'location', script)({
-    getElementById: function (id) { return id === 'form' ? form : errors[id]; }
+    getElementById: function (id) { return id === 'form' ? form : errors[id] || keyFields[id]; }
   }, location);
+  handlers.change();
   handlers.click({ target: { value: action } });
   handlers.submit({ preventDefault: function () {} });
-  assert.strictEqual(errors.urlError.hidden && errors.templateError.hidden,
+  assert.strictEqual(errors.languagesError.hidden && errors.urlError.hidden &&
+    errors.templateError.hidden,
     location.href !== '', 'no message for ' + JSON.stringify(data));
   if (location.href) listeners.webviewclosed({ response: location.href.split('#')[1] });
   return location.href !== '';
@@ -195,6 +208,97 @@ function leftOnSoniox() { return soniox.files.length + soniox.transcriptions.len
 
 function configure(data) {
   listeners.webviewclosed({ response: encodeURIComponent(JSON.stringify(data)) });
+}
+
+// The parts of a multipart body, as [name, value] pairs without the audio.
+function formFields(request) {
+  var text = Buffer.from(request.body).toString('latin1');
+  var boundary = /boundary=(.*)$/.exec(request.headers['Content-Type'])[1];
+  return text.split('--' + boundary).slice(1, -1).map(function (part) {
+    var name = /name="([^"]*)"/.exec(part)[1];
+    return [name, name === 'file' ? part.slice(part.indexOf('\r\n\r\n') + 4, -2).slice(0, 4) :
+      part.slice(part.indexOf('\r\n\r\n') + 4, -2)];
+  });
+}
+
+async function openaiTests() {
+  await held([]);
+  storage.settings = '{}';
+  soniox.uploads = 0;
+  posts = [];
+  ['german', 'd', 'de;en'].forEach(function (languages) {
+    assert(!submit({ languages: languages }, 'save'), 'saved ' + languages);
+  });
+  assert(submit({ service: 'openai', languages: 'de, EN',
+    webhookUrl: 'https://' + SECRETS[2] + '/x' }, 'save'));
+  assert.deepStrictEqual(keyFields, { 'key-soniox': { hidden: true },
+    'key-openai': { hidden: false } });
+  assert.deepStrictEqual(await offer('c1'), [FAILED]);
+  assert.strictEqual(sent.pop().TEXT, 'Set the OpenAI key in settings');
+
+  assert(submit({ service: 'openai', openaiKey: SECRETS[3], languages: 'de, EN' }, 'save'));
+  assert.deepStrictEqual(await offer('c1'), [DELIVERED]);
+  assert.strictEqual(JSON.parse(Buffer.from(posts[0].body).toString('utf8')).message,
+    'Grüezi, hello');
+  var request = openai.requests[0];
+  assert.strictEqual(request.headers.Authorization, 'Bearer ' + SECRETS[3]);
+  assert.deepStrictEqual(formFields(request), [['model', 'gpt-transcribe'],
+    ['response_format', 'json'], ['languages[]', 'de'], ['languages[]', 'en'], ['file', 'RIFF']]);
+  assert.strictEqual(soniox.uploads, 0, 'audio sent to the other service');
+
+  // A failed post does not transcribe again, also after a restart.
+  hook = 'fail';
+  assert.deepStrictEqual(await offer('c2'), [FAILED]);
+  hook = 'ok';
+  await start();
+  assert.deepStrictEqual(await offer('c2'), [DELIVERED]);
+  assert.strictEqual(openai.requests.length, 2, 'transcribed twice');
+
+  // Languages can be emptied, and are then not sent.
+  assert(submit({ service: 'openai', languages: '' }, 'save'));
+  assert.deepStrictEqual(await offer('c3'), [DELIVERED]);
+  assert(!formFields(openai.requests[2]).some(function (field) {
+    return field[0] === 'languages[]';
+  }));
+
+  // Only an error about the file is final. The others leave the note waiting.
+  var answers = [
+    [[401, { error: { message: SECRETS[3], code: 'invalid_api_key' } }], 'OpenAI: HTTP 401'],
+    [[429, { error: { code: 'insufficient_quota' } }], 'OpenAI: HTTP 429'],
+    [[400, { error: { param: 'languages' } }], 'OpenAI: HTTP 400'],
+    [[502, '<html>'], 'OpenAI: HTTP 502'],
+    [[200, '<html>'], 'OpenAI: response is not JSON'],
+    [[200, {}], 'OpenAI: transcript has no text'],
+    [null, 'OpenAI: no response']
+  ];
+  for (var i = 0; i < answers.length; i++) {
+    openai.answer = answers[i][0];
+    assert.deepStrictEqual(await offer('c4'), [FAILED]);
+    assert.strictEqual(sent.pop().TEXT, answers[i][1]);
+  }
+  openai.answer = [400, { error: { param: 'file' } }];
+  assert.deepStrictEqual(await offer('c4'), [REJECTED]);
+  openai.answer = [200, { text: '' }];
+  assert.deepStrictEqual(await offer('c5'), [EMPTY]);
+
+  // Audio left on Soniox is still deleted after a change to OpenAI, and
+  // forgetting the keys keeps the choice of service.
+  configure({ action: 'save', service: 'soniox', sonioxKey: SECRETS[0] });
+  sonioxFault = function (method) {
+    if (method === 'DELETE') return [500, {}];
+  };
+  soniox.text = 'hello';
+  assert.deepStrictEqual(await offer('c6'), [DELIVERED]);
+  assert(leftOnSoniox() > 0);
+  sonioxFault = null;
+  assert(submit({ service: 'openai', languages: 'de' }, 'save'));
+  await held([]);
+  assert.strictEqual(leftOnSoniox(), 0);
+  submit({}, 'forget');
+  var kept = JSON.parse(storage.settings);
+  assert.strictEqual(kept.service, 'openai');
+  assert.strictEqual(kept.languages, 'de');
+  assert(!kept.openaiKey && !kept.sonioxKey && !kept.webhookUrl);
 }
 
 async function main() {
@@ -365,6 +469,8 @@ async function main() {
   };
   assert.deepStrictEqual(await offer('a10'), [REJECTED]);
   sonioxFault = null;
+
+  await openaiTests();
 
   listeners.showConfiguration();
   var visible = decodeURIComponent(opened) + consoleLines.join('\n');

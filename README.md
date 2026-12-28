@@ -3,9 +3,14 @@
 [![Vibe-coded: 8 out of 10](https://skorokithakis.github.io/viberater/keys/8.svg)](https://skorokithakis.github.io/viberater/)
 
 Records voice notes on a Pebble Time 2 (emery) or Pebble Round 2 (gabbro). The
-phone transcribes them with Soniox and posts the text to a webhook. Build with
-`pebble build`; the result is a `.pbw` file in `build/`. Set the Soniox key and
-the webhook in the app's settings on the phone.
+phone transcribes them with Soniox or OpenAI and posts the text to a webhook.
+Build with `pebble build`; the result is a `.pbw` file in `build/`. Choose the
+transcription service, and set its key and the webhook, in the app's settings on
+the phone. The settings also take the languages you speak, which helps with short
+notes.
+
+To add a service, write a module like `src/pkjs/openai.js` and list it in
+`src/pkjs/services.js`.
 
 When a Symphony ticket enters QA, `.symphony/serve` builds the app and installs
 it on the watch through the CloudPebble relay. For this, turn on *Dev Connection*
@@ -16,7 +21,7 @@ The stored note format is described in `src/c/notes.h`, and the messages between
 watch and phone in `src/pkjs/index.js`.
 
 Buttons: Select records and stops. Up tries delivery again. On a note without
-words, or with audio that Soniox cannot read, holding Down deletes it.
+words, or with audio that the service cannot read, holding Down deletes it.
 
 Each note is one `POST` to the webhook, with `Content-Type: application/json`.
 The body comes from a template in the settings, which must be a JSON object. The

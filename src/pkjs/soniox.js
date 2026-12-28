@@ -3,7 +3,8 @@ var http = require('./http');
 
 var BASE_URL = 'https://api.soniox.com';
 var MODEL = 'stt-async-v6';
-var LANGUAGE_HINTS = ['el', 'en'];
+// Used when the user has set no languages.
+var DEFAULT_LANGUAGES = ['el', 'en'];
 var POLL_MS = 1000;
 var MAX_POLLS = 120;
 // The one error that means this audio will never be transcribed.
@@ -35,7 +36,7 @@ function call(key, method, path, headers, body, done) {
 
 // Calls done(error, transcript). Whatever it creates on Soniox carries
 // reference, also when the app closes halfway, so that remove() can find it.
-function transcribe(key, reference, wavBytes, done) {
+function transcribe(key, reference, wavBytes, languages, done) {
   var boundary = 'pebble' + Date.now();
   var body = http.multipart(boundary, [
     { name: 'client_reference_id', value: reference },
@@ -70,7 +71,7 @@ function transcribe(key, reference, wavBytes, done) {
     var job = JSON.stringify({
       model: MODEL,
       file_id: file.id,
-      language_hints: LANGUAGE_HINTS,
+      language_hints: languages.length ? languages : DEFAULT_LANGUAGES,
       client_reference_id: reference
     });
     call(key, 'POST', '/v1/transcriptions', { 'Content-Type': 'application/json' }, job,

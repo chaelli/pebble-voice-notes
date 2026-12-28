@@ -15,8 +15,8 @@ typedef enum {
   // Delivered or given up by the user. Its audio is being deleted from the end,
   // and length is what is left.
   NoteDeleting,
-  // The transcript had no words, or Soniox cannot read the audio. Only the user
-  // can do something about these, so nothing syncs for their sake.
+  // The transcript had no words, or the service cannot read the audio. Only
+  // the user can do something about these, so nothing syncs for their sake.
   NoteEmpty,
   NoteRejected,
 } NoteState;

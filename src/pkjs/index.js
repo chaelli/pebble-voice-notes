@@ -1,13 +1,14 @@
 var audio = require('./audio');
 var config = require('./config');
+var services = require('./services');
 var soniox = require('./soniox');
 var webhook = require('./webhook');
 
 // Messages with the watch. Must match src/c/delivery.c.
 //
 // Phone to watch: READY; NEED (send the audio of ID); DELIVERED (the webhook
-// accepted ID, delete it); EMPTY (ID has no words); REJECTED (Soniox cannot read
-// the audio of ID); FAILED (ID stays, TEXT says why).
+// accepted ID, delete it); EMPTY (ID has no words); REJECTED (the transcription
+// service cannot read the audio of ID); FAILED (ID stays, TEXT says why).
 // Watch to phone: HELD (IDS: every note the watch holds); NOTE (ID, RECORDED,
 // SIZE, CRC, RATE, RETRY); DATA (ID, OFFSET, DATA); END (ID).
 var COMMAND_HELD = 1;
@@ -23,7 +24,7 @@ var COMMAND_REJECTED = 10;
 var READY_RETRY_MS = 2000;
 
 // localStorage holds three items:
-// settings  {sonioxKey, webhookUrl, webhookTemplate}
+// settings  {service, sonioxKey, openaiKey, languages, webhookUrl, webhookTemplate}
 // notes     {id: {text, delivered} or {text: '', rejected}}, for notes the watch
 //           may still hold
 // uploads   [{reference, note}], what may still be stored on Soniox
@@ -67,7 +68,7 @@ function send(command, id, text) {
 
 // Deletes from Soniox what is no longer needed: everything except the audio of
 // a transcript that the webhook has not accepted yet, and the running
-// transcription.
+// transcription. This also runs after a change to another service.
 function cleanup() {
   if (cleaning) {
     cleanAgain = true;
@@ -117,18 +118,24 @@ function post(id, recordedAt, text) {
 }
 
 function transcribe(note) {
+  var settings = load('settings', {});
+  var service = services.selected(settings);
+  var key = settings[service.keySetting];
+  var languages = services.languages(settings);
   var reference = 'pebble-' + note.id + '-' + Date.now();
   busy[note.id] = reference;
-  save('uploads', load('uploads', []).concat({ reference: reference, note: note.id }));
+  if (service.api.remove) {
+    save('uploads', load('uploads', []).concat({ reference: reference, note: note.id }));
+  }
   var wav = audio.wav(audio.decodeAdpcm(note.bytes), note.rate);
-  soniox.transcribe(load('settings', {}).sonioxKey, reference, wav, function (error, text) {
-    if (error === soniox.REJECTED) {
+  service.api.transcribe(key, reference, wav, languages, function (error, text) {
+    if (error === service.api.REJECTED) {
       delete busy[note.id];
       saveNote(note.id, { text: '', rejected: true });
       send(COMMAND_REJECTED, note.id);
       return cleanup();
     }
-    if (error) return fail(note.id, 'Soniox: ' + error);
+    if (error) return fail(note.id, service.name + ': ' + error);
     // Saved before the post, so that nothing that happens to the post can cause
     // a second transcription.
     saveNote(note.id, { text: text, delivered: false });
@@ -156,7 +163,10 @@ function onNote(message) {
   var settings = load('settings', {});
   if (!settings.webhookUrl) return fail(id, 'Set the webhook URL in settings');
   if (entry && entry.text.trim()) return post(id, message.RECORDED, entry.text);
-  if (!settings.sonioxKey) return fail(id, 'Set the Soniox key in settings');
+  var service = services.selected(settings);
+  if (!settings[service.keySetting]) {
+    return fail(id, 'Set the ' + service.name + ' key in settings');
+  }
 
   incoming = {
     id: id,
@@ -216,10 +226,15 @@ function onConfigClosed(event) {
   var data = JSON.parse(response.charAt(0) === '{' ? response : decodeURIComponent(response));
   var settings = load('settings', {});
   if (data.action === 'forget') {
-    return save('settings', { webhookTemplate: settings.webhookTemplate });
+    return save('settings', { service: settings.service, languages: settings.languages,
+      webhookTemplate: settings.webhookTemplate });
   }
 
+  if (data.service) settings.service = data.service;
   if (data.sonioxKey) settings.sonioxKey = data.sonioxKey;
+  if (data.openaiKey) settings.openaiKey = data.openaiKey;
+  // Shown in the page, so an empty one was emptied by the user.
+  if (data.languages !== undefined) settings.languages = data.languages;
   if (data.webhookUrl) settings.webhookUrl = data.webhookUrl;
   if (data.webhookTemplate) settings.webhookTemplate = data.webhookTemplate;
   save('settings', settings);

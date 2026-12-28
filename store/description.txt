@@ -4,6 +4,6 @@ Surenote aims to be extremely reliable. Each note is saved on the watch while yo
 
 Set it as a Quick Launch app, and it starts to record when it opens. It closes when all notes are delivered.
 
-You need a Soniox account and API key for transcription, and a webhook URL. Your phone sends the audio to Soniox, then sends the text to your webhook as JSON. You can change the JSON format in the settings. The app asks Soniox to delete the audio after delivery.
+You need a Soniox or OpenAI account and API key for transcription, and a webhook URL. Your phone sends the audio to the service you choose, then sends the text to your webhook as JSON. You can change the JSON format in the settings. With Soniox, the app asks for the audio to be deleted after delivery.
 
-Open source (AGPL-3.0). Not affiliated with Pebble or Soniox.
+Open source (AGPL-3.0). Not affiliated with Pebble, Soniox or OpenAI.
