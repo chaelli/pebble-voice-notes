@@ -1,0 +1,30 @@
+name: Build
+on:
+  push:
+    branches: [openai-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Test the phone code
+        run: node tests/phone_test.js
+      - name: Install the Pebble SDK
+        run: |
+          uv tool install pebble-tool --python 3.13
+          yes | pebble sdk install latest
+      - name: Build
+        run: |
+          pebble build
+          mkdir dist
+          cp build/*.pbw dist/surenote-openai.pbw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: surenote-openai
+          path: dist/surenote-openai.pbw
+          if-no-files-found: error
